@@ -41,8 +41,9 @@ export function createAllTrailsTransport(
 ): FetchproxyTransport {
   return createFetchproxyTransport({
     // The whole fetchproxy fleet shares ONE concentrator port — the ContextMint Bridge
-    // extension dials it, and servers host/peer-elect on it. Never default to a
-    // "unique" port; override only for test isolation.
+    // extension dials it, and servers host/peer-elect on it. Left undefined
+    // unless ALLTRAILS_WS_PORT is set, so the bridge's own default (and the
+    // fleet-wide FETCHPROXY_WS_PORT override) applies.
     port: getWsPort(),
     serverName: pkg.name,
     version: pkg.version,

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { textOf } from '@chrischall/mcp-utils/test';
 import { AllTrailsClient } from '../../src/client.js';
 import {
   jsonResponse,
@@ -31,12 +32,12 @@ describe('jsonResponse', () => {
     const result = jsonResponse({ foo: 'bar', n: 1 });
     expect(result.content).toHaveLength(1);
     expect(result.content[0].type).toBe('text');
-    expect(result.content[0].text).toBe('{"foo":"bar","n":1}');
+    expect(textOf(result)).toBe('{"foo":"bar","n":1}');
   });
 
   it('never touches whitespace inside a value — a review body is content', () => {
     const comment = 'Great hike.\n\n  Muddy after rain.   ';
-    const text = jsonResponse({ comment }).content[0].text;
+    const text = textOf(jsonResponse({ comment }));
     expect(JSON.parse(text).comment).toBe(comment);
     expect(text.split('\n')).toHaveLength(1);
   });

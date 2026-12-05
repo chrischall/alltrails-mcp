@@ -17,12 +17,12 @@ function stubTransport(responses: (BridgeResponse | Error)[], captures: (string 
   let idx = 0;
   let capIdx = 0;
   const start = vi.fn(async () => {});
-  const fetch = vi.fn(async () => {
+  const fetch = vi.fn(async (_init: unknown) => {
     const r = responses[idx++] ?? { status: 200, body: '{}' };
     if (r instanceof Error) throw r;
     return { status: r.status, body: r.body ?? '{}', url: 'https://www.alltrails.com/x' };
   });
-  const captureRequestHeader = vi.fn(async () => {
+  const captureRequestHeader = vi.fn(async (_opts: unknown) => {
     const c = captures[Math.min(capIdx++, captures.length - 1)];
     if (c instanceof Error) throw c;
     return c;
@@ -226,7 +226,7 @@ describe('AllTrailsClient — x-at-key live capture', () => {
       [new Error('fetchproxy: https://www.alltrails.com/api/alltrails/* did not respond within 30000ms')],
     );
     const client = new AllTrailsClient({ transport });
-    const err = await client.request('GET', '/api/alltrails/x').catch((e) => e as Error);
+    const err = (await client.request('GET', '/api/alltrails/x').catch((e: unknown) => e)) as Error;
     expect(err.message).toContain('did not respond within 30000ms');
     // The property, not the sentence: it must place the reload inside the call
     // and must not tell anyone to refresh first.
@@ -298,9 +298,8 @@ describe('AllTrailsClient — bridge requests', () => {
     const { transport } = stubTransport([
       { status: 200, body: '<html><body>Please verify you are human</body></html>' },
     ]);
-    const err = await new AllTrailsClient({ transport })
-      .request('GET', '/api/alltrails/x')
-      .catch((e) => e as Error);
+    const err = (await new AllTrailsClient({ transport })
+      .request('GET', '/api/alltrails/x').catch((e: unknown) => e)) as Error;
     expect(err.message).toContain('non-JSON for GET /api/alltrails/x');
     expect(err.message).toContain('DataDome');
     expect(err.message).toContain('<html><body>Please verify');
@@ -308,18 +307,16 @@ describe('AllTrailsClient — bridge requests', () => {
 
   it('throws with a signed-in-tab hint on a persistent 403', async () => {
     const { transport } = stubTransport([{ status: 403 }]);
-    const err = await new AllTrailsClient({ transport })
-      .request('GET', '/api/alltrails/x')
-      .catch((e) => e as Error);
+    const err = (await new AllTrailsClient({ transport })
+      .request('GET', '/api/alltrails/x').catch((e: unknown) => e)) as Error;
     expect(err.message).toContain('AllTrails API error: 403');
     expect(err.message).toContain('signed into alltrails.com');
   });
 
   it('throws a generic error (no sign-in hint) on a 500', async () => {
     const { transport } = stubTransport([{ status: 500 }]);
-    const err = await new AllTrailsClient({ transport })
-      .request('GET', '/api/alltrails/x')
-      .catch((e) => e as Error);
+    const err = (await new AllTrailsClient({ transport })
+      .request('GET', '/api/alltrails/x').catch((e: unknown) => e)) as Error;
     expect(err.message).toContain('AllTrails API error: 500');
     expect(err.message).not.toContain('signed into');
   });
@@ -358,9 +355,8 @@ describe('AllTrailsClient — bridge requests', () => {
       port: 37_149,
     });
     const { transport } = stubTransport([down]);
-    const err = await new AllTrailsClient({ transport })
-      .request('GET', '/api/alltrails/x')
-      .catch((e) => e as Error);
+    const err = (await new AllTrailsClient({ transport })
+      .request('GET', '/api/alltrails/x').catch((e: unknown) => e)) as Error;
     expect(err.message).toContain('AllTrails bridge');
     // The typed error's remediation hint must survive verbatim.
     expect(err.message).toContain(down.hint);
@@ -409,7 +405,7 @@ describe('AllTrailsClient — bridge requests', () => {
 });
 
 describe('ALLTRAILS_DEBUG_LOG', () => {
-  let errSpy: ReturnType<typeof vi.spyOn>;
+  let errSpy: { mock: { calls: unknown[][] } };
   beforeEach(() => {
     process.env.ALLTRAILS_DEBUG_LOG = '1';
     errSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);

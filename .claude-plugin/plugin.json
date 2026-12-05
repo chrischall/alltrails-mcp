@@ -4,7 +4,7 @@
   "version": "3.2.1",
   "description": "Unofficial AllTrails tools for Claude — search trails, get details, reviews, photos, and saved lists via MCP",
   "author": {
-    "name": "Chris Chall"
+    "name": "Chris Hall"
   },
   "homepage": "https://github.com/chrischall/alltrails-mcp",
   "repository": "https://github.com/chrischall/alltrails-mcp",

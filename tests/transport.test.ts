@@ -27,10 +27,12 @@ describe('createAllTrailsTransport', () => {
     vi.restoreAllMocks();
   });
 
-  it('binds the fleet-shared concentrator port 37149 by default', () => {
+  it('forwards no port by default, so @fetchproxy/server applies FETCHPROXY_WS_PORT ?? 37149', () => {
+    // Hard-coding 37149 here would outrank the fleet-wide FETCHPROXY_WS_PORT
+    // override; leaving it unset lets the bridge pick its own default.
     const { captured, createServer } = capturingSeam();
     createAllTrailsTransport(createServer);
-    expect(captured.opts?.port).toBe(37_149);
+    expect(captured.opts).not.toHaveProperty('port');
   });
 
   it('honors ALLTRAILS_WS_PORT', () => {

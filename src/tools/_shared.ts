@@ -1,4 +1,4 @@
-import { minifiedResult, pruneUndefined, rawTextResult } from '@chrischall/mcp-utils';
+import { briefDate, briefLine, minifiedResult, pruneUndefined, rawTextResult } from '@chrischall/mcp-utils';
 import { stripHtml } from '@chrischall/mcp-utils/scrape';
 import { z } from 'zod';
 import type { AllTrailsClient } from '../client.js';
@@ -689,8 +689,6 @@ export function summarizeUserList(raw: z.infer<typeof RawUserListSchema>): UserL
 // `/users/{id}/trails/completed` uses the listing `{ trails: [...] }` envelope.
 export const CompletedTrailsSchema = z.looseObject({ trails: z.array(RawTrailSchema).optional() });
 
-const BRIEF_MAX = 120;
-
 /** What each known feed item type means, as a one-word status. */
 const FEED_STATUS: Record<string, string> = {
   'activity:created': 'recorded',
@@ -700,48 +698,34 @@ const FEED_STATUS: Record<string, string> = {
   'user:connected': 'followed',
 };
 
-const cut = (s: string, n: number): string => (s.length > n ? `${s.slice(0, Math.max(n - 1, 0))}…` : s);
-
-/** The shortest a title is cut to before the status gives way too. */
-const TITLE_FLOOR = 24;
-
 /**
- * One feed item as one line, `title — <ISO date | no date> — <status>`, at most
- * 120 characters. The title is the actor and what they did
- * (`Sam Example: Hiked Example Ridge Loop`); the date is the item's own ISO
- * timestamp; the status says what kind of post it is, from AllTrails'
- * `itemType` (an unknown type is shown as AllTrails names it; none at all is
- * `posted`). The line is cut as a WHOLE, title first: the title shortens until
- * the line fits, and only once it is at its floor does a long status give way
- * too. A title starting with `-- ` or `\` is escaped with one leading `\`, so
- * it can never read as a note (mcp-host strips one backslash from each item).
+ * One feed item as one brief line (`@chrischall/mcp-utils` `briefLine`:
+ * `title — <YYYY-MM-DD | no date> — <status>`, at most 120 characters, cut as
+ * a whole, title first, with a title that reads like a note escaped). The title
+ * is the actor and what they did (`Sam Example: Hiked Example Ridge Loop`); the
+ * date is the item's timestamp as a calendar date in the user's zone; the
+ * status says what kind of post it is, from AllTrails' `itemType` (an unknown
+ * type is shown as AllTrails names it; none at all is `posted`).
  */
 export function briefFeedLine(raw: RawFeedItemData): string {
   const s = summarizeFeedItem(raw);
   const what = s.description ?? s.trail?.name ?? s.activity?.name ?? '(untitled)';
-  const rawTitle = s.user ? `${s.user}: ${what}` : what;
-  const title = rawTitle.startsWith('-- ') || rawTitle.startsWith('\\') ? `\\${rawTitle}` : rawTitle;
-  const date = nonEmpty(s.timestamp) ?? 'no date';
-  const status = s.type ? (FEED_STATUS[s.type] ?? s.type) : 'posted';
-  const sep = ` — ${date} — `;
-  const room = BRIEF_MAX - sep.length;
-  if (title.length + status.length <= room) return `${title}${sep}${status}`;
-  const shown = cut(title, Math.max(room - status.length, Math.min(title.length, TITLE_FLOOR)));
-  return `${shown}${sep}${cut(status, room - shown.length)}`;
+  return briefLine({
+    title: s.user ? `${s.user}: ${what}` : what,
+    date: briefDate(s.timestamp),
+    status: s.type ? (FEED_STATUS[s.type] ?? s.type) : 'posted',
+  });
 }
 
 /**
- * A feed page as brief lines plus its notes: `-- none` when it holds no item,
- * and `-- more` when AllTrails reports another page (`pageInfo.hasNextPage`;
- * the feed gives no total, so `-- N of M shown` cannot be said).
+ * A feed page's item lines. The notes around them (`-- none` for an empty
+ * page, `-- more` when AllTrails reports another page — the feed gives no
+ * total, so `-- N of M shown` cannot be said) are added by `briefResult`.
  */
 export function briefFeedLines(page: z.infer<typeof FeedPageSchema> | undefined): string[] {
-  const lines = (page?.sections ?? [])
+  return (page?.sections ?? [])
     .filter((s) => s.itemData !== undefined && s.itemData !== null)
     .map((s) => briefFeedLine(s.itemData!));
-  if (lines.length === 0) return ['-- none'];
-  if (page?.pageInfo?.hasNextPage === true) lines.push('-- more');
-  return lines;
 }
 
 /** Who writes the text on a brief feed line, the envelope note's first sentence. */

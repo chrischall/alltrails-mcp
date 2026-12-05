@@ -44,12 +44,13 @@ export function getRequestTimeoutMs(): number {
   );
 }
 
-// The fetchproxy concentrator port. The whole fleet (and the ContextMint Bridge
-// extension) shares 37149; override with ALLTRAILS_WS_PORT only for local
-// development or test isolation.
-const DEFAULT_WS_PORT = 37_149;
-export function getWsPort(): number {
-  return readPortEnv('ALLTRAILS_WS_PORT', DEFAULT_WS_PORT);
+// The fetchproxy concentrator port override. Unset (the normal case) returns
+// undefined, so @fetchproxy/server applies its own `FETCHPROXY_WS_PORT ?? 37149`
+// default — the port the whole fleet and the ContextMint Bridge extension share
+// (FETCHPROXY_DEFAULT_PORT). Set ALLTRAILS_WS_PORT only for local development,
+// test isolation, or a hosted runner's per-registration port.
+export function getWsPort(): number | undefined {
+  return readPortEnv('ALLTRAILS_WS_PORT');
 }
 
 // Set ALLTRAILS_DEBUG_LOG=1 (or true/yes/on) to log every request/response to

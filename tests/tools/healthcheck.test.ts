@@ -18,6 +18,12 @@ const PROBE_RESULT: BridgeProbeResult = {
     last_failure_at: null,
     last_failure_reason: null,
     consecutive_failures: 0,
+    session_state: 'linked',
+    pending_pair_code: null,
+    extension_connected: true,
+    last_extension_message_at: 1,
+    unavailable_capabilities: [],
+    platform: null,
   },
 };
 
