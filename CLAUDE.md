@@ -8,7 +8,8 @@ Unofficial MCP server for AllTrails. Read-only access to trail search, trail det
 
 ```bash
 npm run build        # tsc → dist/, then esbuild bundle → dist/bundle.js
-npm test             # vitest run (all tests)
+npm test             # typecheck (src + tests, tsconfig.test.json) + vitest run
+npm run test:coverage  # the same with the 100% coverage gate (CI)
 npm run test:watch   # vitest in watch mode
 npm run dev          # node --env-file=.env dist/index.js (requires built dist)
 ```
@@ -21,7 +22,7 @@ npm run dev          # node --env-file=.env dist/index.js (requires built dist)
 src/
   index.ts          MCP server entry — runMcp() from @chrischall/mcp-utils (builds McpServer, applies registrars with client as deps, prints banner, wires shutdown + stdio transport)
   protocol.ts       Wire-level constants (BASE_URL, x-at-caller / x-language-locale defaults) — no app key: x-at-key is captured live by client.ts
-  transport.ts      createAllTrailsTransport(): the fetchproxy bridge transport (createFetchproxyTransport, port 37149, domains alltrails.com, defaultSubdomain www, createServer test seam)
+  transport.ts      createAllTrailsTransport(): the fetchproxy bridge transport (createFetchproxyTransport, port from ALLTRAILS_WS_PORT or the bridge default, domains alltrails.com, defaultSubdomain www, createServer test seam)
   client.ts         AllTrailsClient — bridge requests (transport.fetch inside the signed-in tab), live x-at-key capture (memory-only), 429 wait-and-replay, non-JSON interstitial guard
   config.ts         env-driven caller/locale header, user-id, timeout, ws-port and debug getters
   validate.ts       parseAllTrails(): zod validation of AllTrails responses at call sites (lenient reads / strict where a mistype must halt)
@@ -40,7 +41,7 @@ Tool files use `server.registerTool(name, schema, handler)` and export `register
 ## Environment
 
 ```
-ALLTRAILS_WS_PORT             Optional. fetchproxy concentrator port (default 37149 — the WHOLE fleet + the ContextMint Bridge extension share it; override only for local dev/test isolation)
+ALLTRAILS_WS_PORT             Optional. fetchproxy concentrator port override. Unset → no port is passed and @fetchproxy/server applies FETCHPROXY_WS_PORT ?? 37149 (the port the WHOLE fleet + the ContextMint Bridge extension share); override only for local dev/test isolation or a hosted per-registration port
 ALLTRAILS_USER_ID             Optional. Numeric user id for the per-user tools; skips the /api/alltrails/me lookup (or targets another public profile)
 ALLTRAILS_CALLER              Optional. Overrides the x-at-caller header (default "Mugen")
 ALLTRAILS_LOCALE              Optional. Overrides the x-language-locale header (default "en-US")
@@ -54,7 +55,7 @@ ALLTRAILS_DEBUG_LOG           Optional. "1|true|yes|on" → log each request/res
 
 ## Request routing (fetchproxy archetype — bridge required, no fallback)
 
-AllTrails has **no username/password → token exchange**, and DataDome fingerprints the HTTP client itself (TLS/JA3): a cookie captured from the browser and replayed from Node gets `403`'d even while the identical same-origin fetch inside the signed-in tab returns 200 (verified live 2026-07-02). So this repo follows the fleet's **fetchproxy archetype** (redfin/zillow) with **no stored-cookie escape hatch**: **every API request runs as a same-origin fetch inside the user's signed-in alltrails.com tab** via `createFetchproxyTransport` (`src/transport.ts` — port 37149, `domains: ['alltrails.com']`, `defaultSubdomain: 'www'`).
+AllTrails has **no username/password → token exchange**, and DataDome fingerprints the HTTP client itself (TLS/JA3): a cookie captured from the browser and replayed from Node gets `403`'d even while the identical same-origin fetch inside the signed-in tab returns 200 (verified live 2026-07-02). So this repo follows the fleet's **fetchproxy archetype** (redfin/zillow) with **no stored-cookie escape hatch**: **every API request runs as a same-origin fetch inside the user's signed-in alltrails.com tab** via `createFetchproxyTransport` (`src/transport.ts` — the fleet-shared port, `domains: ['alltrails.com']`, `defaultSubdomain: 'www'`).
 
 `AllTrailsClient.request` → `transport.fetch({ method, path, headers, body })`. The browser owns `Cookie`/`User-Agent`/`Origin`; the client attaches only the protocol headers (`Accept`/`x-at-key`/`x-at-caller`/`x-language-locale`, plus `Content-Type` with a body) because an in-tab fetch does NOT add them (missing `x-at-key` → 400). Bridge-layer failures (extension down, pairing pending) are wrapped with `bridgeErrorInfo`'s remediation hint.
 
@@ -102,28 +103,11 @@ Every JSON response is validated with zod at the call site via `parseAllTrails(s
 npm test           # vitest run
 ```
 
-`vitest.config.ts` enforces 100% line/branch/function/statement coverage on `src/**` (excluding `src/index.ts`, the stdio entry point). Failing coverage fails CI. No real API calls — `AllTrailsClient.request` is mocked via `vi.spyOn`; client tests inject a stub `FetchproxyTransport`; transport tests inject a mock `FetchproxyServer` through the `createServer` seam.
+`vitest.config.ts` (`defineFleetConfig({ coverage100: true })` from `@chrischall/mcp-utils/test/vitest`) enforces 100% line/branch/function/statement coverage on `src/**` (excluding `src/index.ts`, the stdio entry point) under `npm run test:coverage`. Failing coverage fails CI. No real API calls — `AllTrailsClient.request` is mocked via `vi.spyOn`; client tests inject a stub `FetchproxyTransport`; transport tests inject a mock `FetchproxyServer` through the `createServer` seam.
 
-## Publishing constraints
+## Publishing and versioning
 
-The MCP Registry's [server.schema.json](https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json) caps `server.json`'s `description` at **100 characters**. Values over that fail `mcp-publisher publish` with HTTP 422. Sanity-check before committing a description change:
-
-```bash
-jq -r '.description | length' server.json
-```
-
-## Versioning
-
-Driven by **release-please**. Authoritative state lives in `.release-please-manifest.json`; release-please bumps every file registered in `release-please-config.json`'s `extra-files`:
-
-- `package.json` / `package-lock.json` — handled by `release-type: node`
-- `src/index.ts` — the `version: '…'` literal on the line marked `// x-release-please-version`
-- `manifest.json` — `$.version`
-- `server.json` — `$.version` and `$.packages[*].version`
-- `.claude-plugin/plugin.json` — `$.version`
-- `.claude-plugin/marketplace.json` — `$.plugins[*].version` and `$.metadata.version`
-
-`tests/version-sync.test.ts` asserts every `// x-release-please-version` literal matches `package.json` — if you add a new version-bearing constant, add the marker comment and register the file in `release-please-config.json`.
+The server.json 100-char description cap, the version-carrying files release-please bumps, and "never hand-bump a version" are fleet conventions: see `chrischall/workflows` `docs/fleet-conventions.md`. `tests/packaging.test.ts` and `tests/version-sync.test.ts` (the mcp-utils `/test` kit) enforce them here.
 
 <!-- pr-workflow:v3 -->
 ## Pull requests & release notes
@@ -156,6 +140,6 @@ skills/alltrails/SKILL.md   Claude Code skill describing when/how to use the too
 - **ESM + NodeNext**: imports must use `.js` extensions even for `.ts` sources (e.g. `import { client } from './client.js'`).
 - **stdio transport**: stdout is reserved for JSON-RPC. All logging goes to **stderr** (`console.error`).
 - **Bridge required, no credential**: unlike the token-based siblings there is no resolved credential and no stored-cookie fallback — the signed-in tab IS the session, and DataDome 403s Node-originated requests regardless of cookie freshness.
-- **Port 37149 is fleet-shared**: the ContextMint Bridge extension dials that one concentrator port; never default this MCP to a different one.
+- **Port 37149 is fleet-shared**: the ContextMint Bridge extension dials that one concentrator port. Never pass a port by default — leave it unset so `@fetchproxy/server`'s `FETCHPROXY_WS_PORT ?? 37149` applies (a hard-coded 37149 would defeat the fleet-wide override).
 - **Read-only**: no write tools exist. Keep it that way unless AllTrails write endpoints are actually needed and verified.
 - **AI-maintained**: README warns this codebase is built and maintained by Claude; `src/index.ts` prints the same notice (plus the unofficial/ToS caveat) to stderr on startup.
