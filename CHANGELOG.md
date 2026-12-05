@@ -1,5 +1,15 @@
 # Changelog
 
+## [3.2.2](https://github.com/chrischall/alltrails-mcp/compare/v3.2.1...v3.2.2) (2026-12-05)
+
+
+### Bug Fixes
+
+* adopt mcp-utils 3.13 shared kit (brief view, mint hints, bridge port) ([#196](https://github.com/chrischall/alltrails-mcp/issues/196)) ([625c5cd](https://github.com/chrischall/alltrails-mcp/commit/625c5cd7868aa842af7602c7d77069a693d39761))
+* **deps:** Bump the production-dependencies group with 2 updates ([#188](https://github.com/chrischall/alltrails-mcp/issues/188)) ([80cc5d7](https://github.com/chrischall/alltrails-mcp/commit/80cc5d7ef199d0bd19af8ffb52384e2a6d3c86b0))
+* **deps:** Bump the production-dependencies group with 3 updates ([#190](https://github.com/chrischall/alltrails-mcp/issues/190)) ([b652099](https://github.com/chrischall/alltrails-mcp/commit/b652099a207cd38507dd5c949856f4be818e41bd))
+* **deps:** Bump the security group across 1 directory with 2 updates ([#194](https://github.com/chrischall/alltrails-mcp/issues/194)) ([e6d23a9](https://github.com/chrischall/alltrails-mcp/commit/e6d23a943b31707e0044a7fb746d19645136dbfd))
+
 ## [3.2.1](https://github.com/chrischall/alltrails-mcp/compare/v3.2.0...v3.2.1) (2026-11-04)
 
 
