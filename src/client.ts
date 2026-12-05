@@ -18,7 +18,7 @@
 // once. A 400 is usually just bad input, so it only earns a single short,
 // silent probe (see ROTATION_PROBE_TIMEOUT_MS) rather than the full capture.
 
-import { loadDotenvSafely, messageOf, redactSecrets } from '@chrischall/mcp-utils';
+import { loadDotenvSafely, messageOf, redactSecrets, withTimeout } from '@chrischall/mcp-utils';
 import { bridgeErrorInfo, createLazyTransport, type FetchproxyTransport } from '@chrischall/mcp-utils/fetchproxy';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
@@ -78,15 +78,6 @@ interface CaptureMode {
 }
 const FULL_CAPTURE: CaptureMode = { attempts: 3, quiet: false };
 const PROBE_CAPTURE: CaptureMode = { timeoutMs: ROTATION_PROBE_TIMEOUT_MS, attempts: 1, quiet: true };
-
-/** `promise`, or a rejection once `ms` elapses first. Clears its timer either way. */
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`key capture still in flight after ${ms}ms`)), ms);
-  });
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
-}
 
 export class AllTrailsClient {
   /**
@@ -148,7 +139,10 @@ export class AllTrailsClient {
       return this.apiKeyPromise;
     }
     if (mode.timeoutMs === undefined) return this.apiKeyPromise;
-    return withTimeout(this.apiKeyPromise, mode.timeoutMs);
+    const ms = mode.timeoutMs;
+    return withTimeout(this.apiKeyPromise, ms, {
+      error: () => new Error(`key capture still in flight after ${ms}ms`),
+    });
   }
 
   // One-shot header captures until a value differing from `invalidKey` shows

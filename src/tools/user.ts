@@ -1,4 +1,4 @@
-import { resolveView, UNTRUSTED_CONTENT_RULE, untrustedEnvelope, viewParam } from '@chrischall/mcp-utils';
+import { briefResult, briefViewParam, isBriefView, resolveView, viewParam } from '@chrischall/mcp-utils';
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { AllTrailsClient } from '../client.js';
@@ -24,9 +24,6 @@ import {
   summarizeUserList,
 } from './_shared.js';
 import { travelMeta } from './hints.js';
-
-/** The feed's rungs: the fleet's two, plus the context-groups one-liner. */
-const FEED_VIEWS = [...ALLTRAILS_VIEWS, 'brief'] as const;
 
 // Per-user read tools. These require a signed-in session (the captured browser
 // cookie), and resolve the target user id from the argument, ALLTRAILS_USER_ID,
@@ -195,18 +192,17 @@ export function registerUserTools(server: McpServer, client: AllTrailsClient): v
           .string()
           .describe('Opaque nextCursor from a previous page, for pagination')
           .optional(),
-        view: z
-          .enum(FEED_VIEWS)
-          .describe(
-            'Response shape. "compact" (default) returns { count, hasNextPage, nextCursor, items: [{ type, timestamp, description, user, trail, activity, review }] } — and the no-feed directory as { name, displayName } per feed; "full" returns AllTrails\' whole records; "brief" returns one line per item, "who: what — <ISO date or no date> — <recorded|reviewed|…>", inside the untrusted-data envelope as data: string[], with "-- none" / "-- more" note lines for an empty page or another page, and reads the timeline (people you follow) when no feed is named.',
-          )
-          .optional(),
+        // The fleet's two rungs plus the context-groups one-liner.
+        view: briefViewParam(
+          ALLTRAILS_VIEWS,
+          '"compact" returns { count, hasNextPage, nextCursor, items: [{ type, timestamp, description, user, trail, activity, review }] } — and the no-feed directory as { name, displayName } per feed. Brief lines read "who: what — <date> — <recorded|reviewed|…>", and brief reads the timeline (people you follow) when no feed is named.',
+        ),
       }),
     },
     async (args) => {
       const userId = await resolveUserId(client, args.userId);
       const base = `/api/alltrails/community/blazes/v0/users/${encodeURIComponent(userId)}/feeds`;
-      const brief = args.view === 'brief';
+      const brief = isBriefView(args.view);
       // A brief read answers "what's new", so it reads items, never the directory.
       const feed = args.feed ?? (brief ? 'timeline' : undefined);
       if (!feed) {
@@ -232,9 +228,10 @@ export function registerUserTools(server: McpServer, client: AllTrailsClient): v
       const raw = await client.request('GET', `${base}/${feed}${qs}`);
       if (brief) {
         const parsed = parseAllTrails(FeedPageSchema, raw, 'GET .../feeds/{feed}');
-        return jsonResponse(
-          untrustedEnvelope(briefFeedLines(parsed), { note: `${FEED_BRIEF_AUTHORS} ${UNTRUSTED_CONTENT_RULE}` }),
-        );
+        return briefResult(briefFeedLines(parsed), {
+          whoWrote: FEED_BRIEF_AUTHORS,
+          more: parsed?.pageInfo?.hasNextPage === true,
+        });
       }
       if (resolveView(args.view, ALLTRAILS_VIEWS) === 'compact') {
         const parsed = parseAllTrails(FeedPageSchema, raw, 'GET .../feeds/{feed}');

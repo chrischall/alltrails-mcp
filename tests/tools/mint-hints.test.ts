@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { createTestHarness } from '@chrischall/mcp-utils/test';
 import { AllTrailsClient } from '../../src/client.js';
 import { registerTrailTools } from '../../src/tools/trails.js';
@@ -155,10 +155,13 @@ describe('alltrails_get_activity_feed view:"brief"', () => {
     pageInfo: { hasNextPage: true, nextCursor: 'c2' },
   };
 
-  async function callBrief(args: Record<string, unknown>) {
+  beforeEach(() => vi.stubEnv('MCP_USER_TZ', 'America/New_York'));
+  afterEach(() => vi.unstubAllEnvs());
+
+  async function callBrief(args: Record<string, unknown>, body: unknown = page) {
     const client = makeClient();
     const request = vi.spyOn(client, 'request').mockImplementation(async (_m: string, path: string) =>
-      path === '/api/alltrails/me' ? { users: [{ id: 12 }] } : page,
+      path === '/api/alltrails/me' ? { users: [{ id: 12 }] } : body,
     );
     const h = await served(client);
     const result = await h.client.callTool({ name: 'alltrails_get_activity_feed', arguments: args });
@@ -180,9 +183,10 @@ describe('alltrails_get_activity_feed view:"brief"', () => {
     expect(lines).toHaveLength(3);
     for (const line of lines) {
       expect(line.length).toBeLessThanOrEqual(120);
-      expect(line).toMatch(/^.+ — (\d{4}-\d{2}-\d{2}\S*|no date) — \S.*$/);
+      expect(line).toMatch(/^.+ — (\d{4}-\d{2}-\d{2}|no date) — \S.*$/);
     }
-    expect(lines[0]).toBe('Sam Example: Hiked Example Ridge Loop — 2026-06-25T13:38:58.000Z — recorded');
+    // The date slot is the item's calendar date in the user's zone (MCP_USER_TZ), never a raw timestamp.
+    expect(lines[0]).toBe('Sam Example: Hiked Example Ridge Loop — 2026-06-25 — recorded');
     expect(lines[1]).toMatch(/^Alex Sample: A very .*… — no date — reviewed$/);
     expect(lines[2]).toBe('(untitled) — no date — posted');
   });
@@ -200,11 +204,19 @@ describe('alltrails_get_activity_feed view:"brief"', () => {
     expect(envelopeOf(text).data.at(-1)).toBe('-- more');
   });
 
-  it('adds no note when the page is the last', () => {
-    // briefFeedLines is the page → lines step the tool answers with.
-    expect(briefFeedLines({ sections: [{ itemData: { trail: { name: 'Loop' } } }], pageInfo: { hasNextPage: false } })).toEqual([
+  it('adds no note when the page is the last', async () => {
+    const { text } = await callBrief({ userId: '12', feed: 'timeline', view: 'brief' }, {
+      sections: [{ itemData: { trail: { name: 'Loop' } } }],
+      pageInfo: { hasNextPage: false },
+    });
+    expect(envelopeOf(text).data).toEqual(['Loop — no date — posted']);
+  });
+
+  it('briefFeedLines is the page → item lines step (the notes are added around them)', () => {
+    expect(briefFeedLines({ sections: [{ itemData: { trail: { name: 'Loop' } } }, { section_type: 'banner' }] })).toEqual([
       'Loop — no date — posted',
     ]);
+    expect(briefFeedLines(undefined)).toEqual([]);
   });
 
   it.each([
@@ -221,7 +233,7 @@ describe('alltrails_get_activity_feed view:"brief"', () => {
       trail: { name: `A ${'very '.repeat(20)}long trail name` },
     });
     expect(line.length).toBeLessThanOrEqual(120);
-    expect(line).toMatch(/^A very .*… — 2026-06-25T13:38:58\.000Z — x:y+…$/);
+    expect(line).toMatch(/^A very .*… — 2026-06-25 — x:y+…$/);
   });
 
   it('reads the timeline (people you follow) when no feed is named, never the directory', async () => {
