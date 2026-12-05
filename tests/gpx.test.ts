@@ -72,7 +72,7 @@ describe('trailToGpx', () => {
                   polyline: {
                     pointsData: encode(points, 1e5),
                     elevationData: null,
-                    indexedElevationData: encode(elevations, 1e5),
+                    indexedElevationData: encode(elevations, 1e5) as string | null,
                   },
                 },
               ],
@@ -128,7 +128,7 @@ describe('trailToGpx', () => {
   it('emits one trkseg per line segment across routes', () => {
     const multi = structuredClone(capturedShape);
     multi.trails[0].defaultMap.routes.push({
-      lineSegments: [{ polyline: { pointsData: encode([[64, -149]], 1e5), elevationData: null, indexedElevationData: null } }],
+      lineSegments: [{ polyline: { pointsData: encode([[64, -149]], 1e5), elevationData: null, indexedElevationData: null as string | null } }],
     });
     const gpx = trailToGpx(multi);
     expect(gpx.match(/<trkseg>/g)).toHaveLength(2);
@@ -157,7 +157,7 @@ describe('trailToGpx', () => {
   it('skips segments whose pointsData is missing', () => {
     const sparse = structuredClone(capturedShape);
     sparse.trails[0].defaultMap.routes[0].lineSegments.push({
-      polyline: { pointsData: null as unknown as string, elevationData: null, indexedElevationData: null },
+      polyline: { pointsData: null as unknown as string, elevationData: null, indexedElevationData: null as string | null },
     });
     const gpx = trailToGpx(sparse);
     expect(gpx.match(/<trkseg>/g)).toHaveLength(1);
