@@ -1,27 +1,39 @@
-// Invariant: .claude-plugin/plugin.json declares its MCP config under
-// `mcpServers` — the key Claude Code reads. A bare `mcp` key is an
-// unknown field that Claude Code ignores at load time (`claude plugin
-// validate` warns "Unknown field 'mcp'"); it only appeared to work here
-// because ./.mcp.json is the default location anyway. Sibling repos that
-// copied the `mcp` key with a non-default path shipped broken plugins.
+// Publish-time invariants that otherwise only fail once a tag exists: plugin
+// mcpServers key, npx launcher, server.json description cap and schema, the
+// mcpb manifest schema, the manifest tool roster, and release-please's
+// extra-files registration of every version-bearing file.
 import { describe, it, expect } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import {
+  checkManifestRoster,
+  checkPackaging,
+  checkReleaseFiles,
+  listRegisteredTools,
+} from '@chrischall/mcp-utils/test';
+import { AllTrailsClient } from '../src/client.js';
+import { registerTrailTools } from '../src/tools/trails.js';
+import { registerExploreTools } from '../src/tools/explore.js';
+import { registerUserTools } from '../src/tools/user.js';
+import { registerHealthcheckTools } from '../src/tools/healthcheck.js';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const plugin = JSON.parse(
-  readFileSync(join(ROOT, '.claude-plugin', 'plugin.json'), 'utf8')
-) as Record<string, unknown>;
+const ROOT = join(import.meta.dirname, '..');
 
-describe('plugin.json packaging', () => {
-  it('declares the MCP config under `mcpServers`, not the ignored `mcp` key', () => {
-    expect(plugin).not.toHaveProperty('mcp');
-    expect(typeof plugin.mcpServers).toBe('string');
+describe('packaging', () => {
+  it('package.json, plugin, .mcp.json, server.json and manifest.json pass the fleet checks', () => {
+    expect(checkPackaging({ root: ROOT })).toEqual([]);
   });
 
-  it('points `mcpServers` at a file that exists', () => {
-    const ref = plugin.mcpServers as string;
-    expect(existsSync(join(ROOT, ref))).toBe(true);
+  it('release-please bumps every version-bearing file', () => {
+    expect(checkReleaseFiles({ root: ROOT, versionFiles: ['src/index.ts'] })).toEqual([]);
+  });
+
+  it('manifest.json lists exactly the served tools', async () => {
+    const client = new AllTrailsClient();
+    const tools = await listRegisteredTools(
+      [registerTrailTools, registerExploreTools, registerUserTools, registerHealthcheckTools].map(
+        (register) => (server: Parameters<typeof register>[0]) => register(server, client),
+      ),
+    );
+    expect(checkManifestRoster({ root: ROOT, registered: tools })).toEqual([]);
   });
 });

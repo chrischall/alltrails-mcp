@@ -1,5 +1,12 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { createTestHarness } from '@chrischall/mcp-utils/test';
+import { McpServer } from '@modelcontextprotocol/server';
+import {
+  createTestHarness,
+  expectMintHintContract,
+  listRegisteredTools,
+  mintHintReport,
+  type ListedTool,
+} from '@chrischall/mcp-utils/test';
 import { AllTrailsClient } from '../../src/client.js';
 import { registerTrailTools } from '../../src/tools/trails.js';
 import { registerExploreTools } from '../../src/tools/explore.js';
@@ -9,121 +16,75 @@ import { briefFeedLine, briefFeedLines } from '../../src/tools/_shared.js';
 
 /**
  * Context-group hints (`_meta.mint`, the mcp-host context-groups contract),
- * read off `tools/list` — what a host actually sees.
+ * read off `tools/list` — what a host actually sees. The rules are the
+ * mcp-utils kit's; the intent table below is this repo's decision.
  */
-type Listed = {
-  name: string;
-  annotations?: Record<string, unknown>;
-  inputSchema: { properties?: Record<string, { enum?: unknown[] }> };
-  _meta?: { mint?: Record<string, unknown> };
-};
-
-const DOMAINS = ['school', 'home', 'work', 'family', 'health', 'money', 'travel', 'food'];
-const INTENTS = ['whats-new', 'whats-due', 'whats-on', 'lookup', 'turn-on-off', 'send', 'change', 'other'];
-const CANONICAL_INTENTS = ['whats-new', 'whats-due', 'whats-on'];
-const KEYS = ['domain', 'intent', 'canonical', 'subject', 'when', 'aliases'];
 
 /** The intent every tool declares — this table is the assertion. */
-const EXPECTED_INTENT: Record<string, string> = {
-  alltrails_search: 'lookup',
-  alltrails_resolve_location: 'lookup',
-  alltrails_get_trail: 'lookup',
-  alltrails_get_trail_reviews: 'lookup',
-  alltrails_get_trail_photos: 'lookup',
-  alltrails_get_trail_gpx: 'lookup',
-  alltrails_get_trail_weather: 'lookup',
-  alltrails_get_profile: 'lookup',
-  alltrails_list_user_lists: 'lookup',
-  alltrails_get_list_items: 'lookup',
-  alltrails_list_completed_trails: 'lookup',
-  alltrails_get_activity_feed: 'whats-new',
+const EXPECTED_BY_INTENT: Record<string, string[]> = {
+  lookup: [
+    'alltrails_get_trail',
+    'alltrails_get_trail_reviews',
+    'alltrails_get_trail_photos',
+    'alltrails_get_trail_weather',
+    'alltrails_get_trail_gpx',
+    'alltrails_search',
+    'alltrails_resolve_location',
+    'alltrails_get_profile',
+    'alltrails_list_user_lists',
+    'alltrails_get_list_items',
+    'alltrails_list_completed_trails',
+  ],
+  'whats-new': ['alltrails_get_activity_feed'],
 };
 
 function makeClient(): AllTrailsClient {
   return new AllTrailsClient();
 }
 
+const REGISTRARS = [registerTrailTools, registerExploreTools, registerUserTools, registerHealthcheckTools];
+
 async function served(client: AllTrailsClient = makeClient()) {
-  const h = await createTestHarness((server) => {
-    registerTrailTools(server, client);
-    registerExploreTools(server, client);
-    registerUserTools(server, client);
-    registerHealthcheckTools(server, client);
+  return createTestHarness((server) => {
+    for (const register of REGISTRARS) register(server, client);
   });
-  return h;
 }
 
-async function listed(): Promise<Listed[]> {
-  const h = await served();
-  const { tools } = await h.client.listTools();
-  await h.close();
-  return tools as Listed[];
+async function listed(): Promise<ListedTool[]> {
+  const client = makeClient();
+  return listRegisteredTools(REGISTRARS.map((register) => (server: McpServer) => register(server, client)));
 }
 
 afterEach(() => vi.restoreAllMocks());
 
 describe('_meta.mint on tools/list', () => {
-  it('names every served tool, so a new tool cannot skip the decision', async () => {
-    const names = (await listed()).map((t) => t.name).filter((n) => n !== 'alltrails_healthcheck');
-    expect(names.sort()).toEqual(Object.keys(EXPECTED_INTENT).sort());
+  it('every hint meets the host contract: one travel domain, healthcheck alone unhinted', async () => {
+    expectMintHintContract(await listed(), { prefix: 'alltrails', domain: 'travel' });
+  });
+
+  it('declares the intent table, so a new tool cannot skip the decision', async () => {
+    const { byIntent, missing } = mintHintReport(await listed(), { prefix: 'alltrails', domain: 'travel' });
+    expect(missing).toEqual([]);
+    expect(
+      Object.fromEntries(Object.entries(byIntent).map(([intent, names]) => [intent, [...names].sort()])),
+    ).toEqual(Object.fromEntries(Object.entries(EXPECTED_BY_INTENT).map(([intent, names]) => [intent, [...names].sort()])));
   });
 
   it('leaves only the mcp-utils healthcheck unhinted', async () => {
-    const unhinted = (await listed()).filter((t) => !t._meta?.mint).map((t) => t.name);
+    const unhinted = (await listed()).filter((t) => !(t._meta as { mint?: unknown } | undefined)?.mint).map((t) => t.name);
     expect(unhinted).toEqual(['alltrails_healthcheck']);
   });
 
-  it.each(Object.entries(EXPECTED_INTENT))('%s declares domain travel and intent %s', async (name, intent) => {
-    const tool = (await listed()).find((t) => t.name === name);
-    expect(tool?._meta?.mint?.domain).toBe('travel');
-    expect(tool?._meta?.mint?.intent).toBe(intent);
-  });
-
-  it('every hint is shaped per the host contract', async () => {
-    for (const t of await listed()) {
-      if (t.name === 'alltrails_healthcheck') continue;
-      const m = t._meta!.mint!;
-      expect(Object.keys(m).filter((k) => !KEYS.includes(k)), t.name).toEqual([]);
-      expect(DOMAINS, t.name).toContain(m.domain);
-      expect(INTENTS, t.name).toContain(m.intent);
-      const props = t.inputSchema.properties ?? {};
-      if ('canonical' in m) {
-        expect(m.canonical, t.name).toBe(true);
-        expect(t.annotations?.readOnlyHint, t.name).toBe(true);
-        expect(CANONICAL_INTENTS, t.name).toContain(m.intent);
-      }
-      if ('subject' in m) expect(props, t.name).toHaveProperty(m.subject as string);
-      if ('when' in m) {
-        const when = m.when as Record<string, string>;
-        expect(Object.keys(when).sort(), t.name).toEqual(['end', 'start']);
-        expect(props, t.name).toHaveProperty(when.start);
-        expect(props, t.name).toHaveProperty(when.end);
-      }
-      if ('aliases' in m) {
-        const aliases = m.aliases as string[];
-        expect(aliases.length, t.name).toBeLessThanOrEqual(8);
-        for (const a of aliases) {
-          expect(a.length, t.name).toBeLessThanOrEqual(40);
-          expect(a, t.name).toBe(a.toLowerCase());
-          // Words a person says, never a tool name.
-          expect(a, t.name).not.toMatch(/alltrails_/);
-        }
-      }
-    }
-  });
-
-  it('marks at most one canonical read per intent: the activity feed for whats-new', async () => {
-    const canonical = (await listed())
-      .filter((t) => t._meta?.mint?.canonical === true)
-      .map((t) => [t.name, t._meta!.mint!.intent]);
-    expect(canonical).toEqual([['alltrails_get_activity_feed', 'whats-new']]);
+  it('marks one canonical read: the activity feed for whats-new', async () => {
+    expect(mintHintReport(await listed(), { prefix: 'alltrails' }).canonical).toEqual(['alltrails_get_activity_feed']);
   });
 
   it('the canonical feed names no subject (there is no listable set) and takes no range', async () => {
     const feed = (await listed()).find((t) => t.name === 'alltrails_get_activity_feed')!;
-    expect(feed._meta!.mint).not.toHaveProperty('subject');
-    expect(feed._meta!.mint).not.toHaveProperty('when');
-    expect(feed.inputSchema.properties?.view?.enum).toEqual(['compact', 'full', 'brief']);
+    const mint = (feed._meta as { mint: Record<string, unknown> }).mint;
+    expect(mint).not.toHaveProperty('subject');
+    expect(mint).not.toHaveProperty('when');
+    expect((feed.inputSchema?.properties?.view as { enum?: unknown[] }).enum).toEqual(['compact', 'full', 'brief']);
   });
 });
 

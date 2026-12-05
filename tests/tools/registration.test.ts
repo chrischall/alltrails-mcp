@@ -5,6 +5,8 @@ import { AllTrailsClient } from '../../src/client.js';
 import { registerExploreTools } from '../../src/tools/explore.js';
 import { registerTrailTools } from '../../src/tools/trails.js';
 import { registerUserTools } from '../../src/tools/user.js';
+import { registerHealthcheckTools } from '../../src/tools/healthcheck.js';
+import { annotationProblems, listRegisteredTools, type ListedTool } from '@chrischall/mcp-utils/test';
 
 // Registration-level checks across every data tool: the configs the handlers
 // are registered with (input schemas, annotations), not the handlers.
@@ -59,21 +61,27 @@ describe('path id arguments', () => {
 });
 
 describe('tool annotations', () => {
-  const configs = registeredConfigs();
+  async function listed(): Promise<ListedTool[]> {
+    const client = new AllTrailsClient();
+    return listRegisteredTools(
+      [registerTrailTools, registerExploreTools, registerUserTools, registerHealthcheckTools].map(
+        (register) => (server: McpServer) => register(server, client),
+      ),
+    );
+  }
 
-  it('registers all twelve data tools', () => {
-    expect(configs.size).toBe(12);
+  it('every served tool meets the fleet annotation rules', async () => {
+    expect(annotationProblems(await listed())).toEqual([]);
   });
 
-  it.each([...registeredConfigs().keys()])(
-    '%s declares itself an idempotent, open-world read with a title',
-    (tool) => {
-      const cfg = configs.get(tool)!;
-      expect(cfg.annotations).toEqual({ readOnlyHint: true, idempotentHint: true, openWorldHint: true });
-      expect(typeof cfg.title).toBe('string');
-      expect(cfg.title!.length).toBeGreaterThan(0);
-    },
-  );
+  it('serves twelve data tools plus the healthcheck, every data tool an idempotent, open-world read with a title', async () => {
+    const data = (await listed()).filter((t) => t.name !== 'alltrails_healthcheck');
+    expect(data).toHaveLength(12);
+    for (const t of data) {
+      expect(t.annotations, t.name).toEqual({ readOnlyHint: true, idempotentHint: true, openWorldHint: true });
+      expect(t.title?.length, t.name).toBeGreaterThan(0);
+    }
+  });
 });
 
 // client.request returns null for an empty 2xx body. The compact projections
