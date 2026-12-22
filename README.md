@@ -87,7 +87,7 @@ Ask Claude: *"Search AllTrails for trails near me."*
 
 AllTrails fronts its internal API with DataDome bot protection, and DataDome fingerprints the HTTP client itself — a cookie copied out of the browser and replayed from Node gets rejected even while the browser sails through. So the [fetchproxy](https://github.com/chrischall/fetchproxy) bridge is **required**: every API request runs as a same-origin fetch inside your own signed-in alltrails.com tab, reusing your authenticated session. There is no stored-cookie mode.
 
-Requirements: the ContextMint Bridge browser extension installed (from the Chrome Web Store or, for Safari, the App Store; or load the Chrome zip from the [releases](https://github.com/nullnet-app/contextmint-bridge/releases) unpacked), a signed-in alltrails.com tab open, and a one-time approval of the 8-digit pair code on first use (the trust persists).
+Requirements: the ContextMint Bridge browser extension installed (its Chrome Web Store and App Store listings aren't public yet, so load the Chrome zip from the [releases](https://github.com/nullnet-app/contextmint-bridge/releases) unpacked; for Safari, follow the bridge repo's README), a signed-in alltrails.com tab open, and a one-time approval of the 8-digit pair code on first use (the trust persists).
 
 ContextMint Bridge is the fetchproxy browser extension under its new name, from the same maintainer — fetchproxy's own README (https://github.com/chrischall/fetchproxy#extension) points to it. Its source is public at https://github.com/nullnet-app/contextmint-bridge: build it yourself, or check a release zip against the `.sha256` file published beside it (`shasum -a 256 -c contextmint-bridge-chrome-<version>.zip.sha256`).
 
