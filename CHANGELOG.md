@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.4](https://github.com/chrischall/alltrails-mcp/compare/v3.2.3...v3.2.4) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** Bump @fetchproxy/server from 3.9.0 to 3.10.0 in the production-dependencies group ([#207](https://github.com/chrischall/alltrails-mcp/issues/207)) ([6320c4e](https://github.com/chrischall/alltrails-mcp/commit/6320c4e4608c863a4c4ea3f9457cbde1d393b5e0))
+
 ## [3.2.3](https://github.com/chrischall/alltrails-mcp/compare/v3.2.2...v3.2.3) (2026-12-23)
 
 
