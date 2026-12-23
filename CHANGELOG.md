@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.2.3](https://github.com/chrischall/alltrails-mcp/compare/v3.2.2...v3.2.3) (2026-12-23)
+
+
+### Bug Fixes
+
+* **deps:** bump @chrischall/mcp-utils to 3.17.1 ([#204](https://github.com/chrischall/alltrails-mcp/issues/204)) ([d79ffa3](https://github.com/chrischall/alltrails-mcp/commit/d79ffa3c009dab8ff244880fef3f54ed161d4198))
+* **deps:** bump the MCP SDK to 2.6.0 ([#205](https://github.com/chrischall/alltrails-mcp/issues/205)) ([fdc273f](https://github.com/chrischall/alltrails-mcp/commit/fdc273f971caf9f40cb2c83ca328ecf3511d91a7))
+
+
+### Documentation
+
+* **readme:** say the ContextMint Bridge store listings aren't public yet ([#203](https://github.com/chrischall/alltrails-mcp/issues/203)) ([30cfec5](https://github.com/chrischall/alltrails-mcp/commit/30cfec570d9620e8dede3fd726dd6ba561458339))
+* **skills:** regenerate the setup section(s) of SKILL.md ([#200](https://github.com/chrischall/alltrails-mcp/issues/200)) ([62786db](https://github.com/chrischall/alltrails-mcp/commit/62786dbea7422ec48516408dd24a56676d63f2c8))
+
 ## [3.2.2](https://github.com/chrischall/alltrails-mcp/compare/v3.2.1...v3.2.2) (2026-12-16)
 
 
